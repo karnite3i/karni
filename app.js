@@ -166,7 +166,9 @@ function sellPage() {
     total += p.sell * l.n;
     const c = el('div', null, { className: 'card' });
     el('b', `${p.name} × ${l.n} = ${money(p.sell * l.n)}`, {}, c);
-    btn('➖ نقص واحد', () => { if (--l.n < 1) cart = cart.filter(x => x !== l); render(); }, c, 'gray');
+    const r = el('div', null, { className: 'row' }, c);
+    btn('➕ زيد واحد', () => addToCart(p), r);
+    btn('➖ نقص واحد', () => { if (--l.n < 1) cart = cart.filter(x => x !== l); render(); }, r, 'gray');
   });
   el('div', 'المجموع: ' + money(total), { className: 'big' });
   el('label', 'طريقة الخلاص');

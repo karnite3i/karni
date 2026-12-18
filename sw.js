@@ -1,5 +1,5 @@
-// يخلي التطبيق يخدم بلا انترنت. إذا بدلت الكود، بدل v1 لـ v2
-const CACHE = 'karni-v1';
+// يخلي التطبيق يخدم بلا انترنت. إذا بدلت الكود، بدل v3 لـ v4
+const CACHE = 'karni-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'];
 self.addEventListener('install', e => {
@@ -12,5 +12,8 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
+    if (res.ok && new URL(e.request.url).origin === location.origin) { const c = res.clone(); caches.open(CACHE).then(k => k.put(e.request, c)); }
+    return res;
+  })));
 });
