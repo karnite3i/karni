@@ -47,7 +47,7 @@ async function act(fn) {
   if (busy) return false;
   busy = true;
   try { await fn(); await loadData(); return true; }
-  catch (e) { alert(msg(e)); return false; }
+  catch (e) { if (!e.kicked) alert(msg(e)); return false; }
   finally { busy = false; }
 }
 async function stopScan() {
@@ -80,6 +80,10 @@ async function loadData() {
     run(sb.from('members').select('*')),
     run(sb.from('shops').select('*').limit(1)),
   ]);
+  if (S.me && !members.some(m => m.user_id === S.me.user_id)) {
+    const err = new Error('تم إيقاف حسابك من طرف المالك'); err.kicked = true;
+    await logout(); alert(err.message); throw err;
+  }
   products.forEach(p => { p.buy = +p.buy; p.sell = +p.sell; p.qty = +p.qty; });
   sales.forEach(s => {
     s.total = +s.total; s.date = Date.parse(s.created_at); s.doneAt = s.done_at ? Date.parse(s.done_at) : null;
@@ -158,6 +162,7 @@ async function boot() {
     cart = []; page = 'sell';
     render();
   } catch (e) {
+    if (e.kicked) return;
     view.replaceChildren();
     el('div', msg(e), { className: 'card' });
     btn('🔄 عاود', boot);
@@ -195,7 +200,7 @@ function productForm(p = {}) {
   btn('رجوع', () => go('products'), view, 'gray');
 }
 function productsPage() {
-  if (isOwner()) btn('➕ زيد سلعة', () => productForm());
+  btn('➕ زيد سلعة', () => productForm());
   const q = field('🔎 قلب بالاسم ولا الكود');
   const list = el('div');
   const draw = () => {
@@ -229,7 +234,6 @@ function onSaleCode(code) {
   if (!code) return;
   const p = S.products.find(x => x.code === code);
   if (p) addToCart(p);
-  else if (!isOwner()) alert('هذا الكود ما راهش مسجل. قول للمالك يزيدو.');
   else if (confirm('هذا الكود ما راهش مسجل. تزيدو؟')) productForm({ code });
 }
 function sellPage() {
@@ -416,8 +420,20 @@ function settingsPage() {
     });
 
     el('h3', 'الخدامين');
-    S.members.forEach(m => el('div', `${m.display_name || '—'} · ${m.role === 'owner' ? 'مالك' : 'خدام'}`, { className: 'card' }));
-    S.invites.forEach(i => el('div', 'كود مازال ما استعملوش: ' + i.code, { className: 'card' }));
+    S.members.forEach(m => {
+      const k = el('div', null, { className: 'card' });
+      el('b', `${m.display_name || '—'} · ${m.role === 'owner' ? 'مالك' : 'عامل'}`, {}, k);
+      if (m.role === 'staff') btn('🚫 إزالة العامل (يفقد الدخول)', async () => {
+        if (confirm('تزيل ' + (m.display_name || 'العامل') + '؟ ما يقدرش يدخل مرة أخرى للحانوت.') && await act(() => run(sb.rpc('remove_member', { p_user: m.user_id })))) render();
+      }, k, 'red');
+    });
+    S.invites.forEach(i => {
+      const k = el('div', null, { className: 'card' });
+      el('b', 'كود مازال ما استعملوش: ' + i.code, {}, k);
+      btn('إلغاء الكود', async () => {
+        if (await act(() => run(sb.rpc('revoke_invite', { p_code: i.code })))) render();
+      }, k, 'gray');
+    });
     btn('➕ كود دعوة جديد لخدام', async () => {
       let code;
       if (await act(async () => { code = await run(sb.rpc('create_invite')); })) {
@@ -465,6 +481,7 @@ function render() {
   else if (days !== null && days <= 30) el('div', `⏰ الـabonnement ينتهي بعد ${days} يوم`, { className: 'card low' });
   pages[page][1]();
 }
+setInterval(() => { if (S.me && !busy && !document.hidden) loadData().then(softRender).catch(() => {}); }, 60000);
 (async () => {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   if (!window.supabase) { view.textContent = 'ما قدرتش نحمل المكتبة. تأكد من الانترنت وعاود.'; return; }
