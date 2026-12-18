@@ -17,3 +17,5 @@ label { font-size: 14px; }
 .big { font-size: 26px; font-weight: bold; text-align: center; margin: 10px; }
 #reader { margin: 8px 0; }
 img.qr { max-width: 220px; display: block; margin: 8px auto; }
+.note { font-size: 13px; opacity: .85; margin: 6px 2px; }
+h3 { margin: 14px 2px 6px; }
