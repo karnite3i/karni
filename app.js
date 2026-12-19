@@ -2,6 +2,7 @@
 const SB_URL = 'https://lsvhxlvsylqrhtdsmxzk.supabase.co';
 const SB_KEY = 'sb_publishable_mYyUrvbRGT99e7Q_akMA-Q_K1OWpwqg';
 const DOM = '@karni.app'; // الـusername يتحول لـemail وهمي
+const CONTACT = ''; // نمرة تيليفونك، تبان للي ينتظر الموافقة. مثلا '0550 00 00 00'
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
 
 let S = { products: [], customers: [], sales: [], moves: [], members: [], invites: [], shop: null, me: null };
@@ -157,6 +158,7 @@ async function boot() {
     const me = await run(sb.from('members').select('*').eq('user_id', session.user.id).maybeSingle());
     if (!me) return authScreen('new', 'حسابك مازال ما عندوش حانوت. دير حانوت جديد، ولا اكتب كود الدعوة (تبويب "عندي كود").');
     S.me = me;
+    try { S.isAdmin = (await run(sb.rpc('is_admin'))) === true; } catch (e) { S.isAdmin = false; }
     await loadData();
     subscribe();
     cart = []; page = 'sell';
@@ -468,14 +470,48 @@ function settingsPage() {
 }
 
 // ===== 9. التشغيل =====
-const pages = { sell: ['🛒 بيع', sellPage], products: ['📦 سلعة', productsPage], customers: ['👥 كريدي', customersPage], reports: ['📊 تقارير', reportsPage], settings: ['⚙️ إعدادات', settingsPage] };
+function adminPage() {
+  const box = el('div', 'جاري التحميل...', { className: 'note' });
+  run(sb.rpc('admin_list_shops')).then(rows => {
+    if (page !== 'admin') return;
+    box.remove();
+    el('div', `${rows.length} حانوت · ${rows.filter(r => !r.approved).length} ينتظر الموافقة`, { className: 'big' });
+    rows.forEach(r => {
+      const k = el('div', null, { className: 'card' + (r.approved ? '' : ' low') });
+      el('b', `${r.name} · ${r.owner_name || '—'}`, {}, k);
+      el('div', `${!r.approved ? '⏳ ينتظر الموافقة' : r.suspended ? '⛔ موقوف' : '✅ مفعل'} · عمال: ${r.staff_count} · ينتهي: ${new Date(r.expires_at).toLocaleDateString('fr-FR')}`, {}, k);
+      const set = (args, ask) => async () => {
+        if (ask && !confirm(ask)) return;
+        if (await act(() => run(sb.rpc('admin_set_shop', { p_id: r.id, ...args })))) render();
+      };
+      const yearFrom = base => { const d = new Date(Math.max(Date.now(), base)); d.setFullYear(d.getFullYear() + 1); return d.toISOString(); };
+      const row = el('div', null, { className: 'row' }, k);
+      if (!r.approved) btn('✅ موافقة (عام كامل)', set({ p_approved: true, p_expires: yearFrom(Date.now()) }), row);
+      else {
+        btn('📅 زيد عام', set({ p_expires: yearFrom(Date.parse(r.expires_at)) }), row);
+        btn(r.suspended ? '▶️ تشغيل' : '⏸️ إيقاف', set({ p_suspended: !r.suspended }, r.suspended ? '' : 'توقف ' + r.name + '؟'), row, r.suspended ? '' : 'gray');
+        btn('🚫 سحب الموافقة', set({ p_approved: false }, 'تسحب الموافقة من ' + r.name + '؟'), k, 'red');
+      }
+    });
+    btn('🔄 حدّث', () => render(), view, 'gray');
+  }).catch(e => { box.textContent = msg(e); });
+}
+const pages = { sell: ['🛒 بيع', sellPage], products: ['📦 سلعة', productsPage], customers: ['👥 كريدي', customersPage], reports: ['📊 تقارير', reportsPage], settings: ['⚙️ إعدادات', settingsPage], admin: ['🛡️ إدارة', adminPage] };
 function render() {
   if (!S.me) return;
   editing = false;
   view.replaceChildren();
   const nav = document.getElementById('nav');
   nav.replaceChildren();
-  Object.entries(pages).forEach(([k, [t]]) => btn(t, () => go(k), nav, k === page ? 'on' : ''));
+  const sh0 = S.shop;
+  if (sh0 && (!sh0.approved || sh0.suspended)) { // محظور: ينتظر موافقتك ولا موقوف
+    el('div', sh0.suspended ? '⛔ حسابك موقوف. اتصل بمقدم التطبيق.' : '⏳ حسابك ينتظر موافقة مقدم التطبيق. لما يوافق، اضغط تحقق.', { className: 'card' });
+    if (CONTACT) el('div', 'للتواصل: ' + CONTACT, { className: 'card' });
+    btn('🔄 تحقق من جديد', async () => { try { await loadData(); } catch (e) { return; } render(); });
+    btn('🚪 خروج', logout, view, 'red');
+    return;
+  }
+  Object.entries(pages).filter(([k]) => k !== 'admin' || S.isAdmin).forEach(([k, [t]]) => btn(t, () => go(k), nav, k === page ? 'on' : ''));
   const days = S.shop && S.shop.expires_at ? Math.ceil((Date.parse(S.shop.expires_at) - Date.now()) / 864e5) : null;
   if (days !== null && days <= 0) el('div', '⛔ الـabonnement منتهي: تقدر تشوف وتصدر الداتا برك. اتصل بالمسؤول باش يجدد.', { className: 'card low' });
   else if (days !== null && days <= 30) el('div', `⏰ الـabonnement ينتهي بعد ${days} يوم`, { className: 'card low' });
