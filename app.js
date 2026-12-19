@@ -507,7 +507,11 @@ function render() {
   if (sh0 && (!sh0.approved || sh0.suspended)) { // محظور: ينتظر موافقتك ولا موقوف
     el('div', sh0.suspended ? '⛔ حسابك موقوف. اتصل بمقدم التطبيق.' : '⏳ حسابك ينتظر موافقة مقدم التطبيق. لما يوافق، اضغط تحقق.', { className: 'card' });
     if (CONTACT) el('div', 'للتواصل: ' + CONTACT, { className: 'card' });
-    btn('🔄 تحقق من جديد', async () => { try { await loadData(); } catch (e) { return; } render(); });
+    btn('🔄 تحقق من جديد', async () => {
+      try { await loadData(); } catch (e) { if (!e.kicked) alert(msg(e)); return; }
+      if (S.shop && S.shop.approved && !S.shop.suspended) return render();
+      alert(S.shop ? (S.shop.suspended ? 'الحساب موقوف' : 'مازال ما وافقوش على حسابك (approved = false)') : 'ما لقيتش الحانوت');
+    });
     btn('🚪 خروج', logout, view, 'red');
     return;
   }
