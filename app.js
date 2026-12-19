@@ -492,6 +492,11 @@ function adminPage() {
         btn(r.suspended ? '▶️ تشغيل' : '⏸️ إيقاف', set({ p_suspended: !r.suspended }, r.suspended ? '' : 'توقف ' + r.name + '؟'), row, r.suspended ? '' : 'gray');
         btn('🚫 سحب الموافقة', set({ p_approved: false }, 'تسحب الموافقة من ' + r.name + '؟'), k, 'red');
       }
+      btn('🗑️ حذف الحانوت وحساباتو', async () => {
+        if (!confirm('تمسح ' + r.name + ' نهائياً مع السلعة والمبيعات وكل الحسابات؟ ما ترجعش.')) return;
+        if (prompt('للتأكيد اكتب اسم الحانوت بالضبط:') !== r.name) return alert('الاسم غلط، ما تمسحش والو');
+        if (await act(() => run(sb.rpc('admin_delete_shop', { p_id: r.id })))) render();
+      }, k, 'red');
     });
     btn('🔄 حدّث', () => render(), view, 'gray');
     btn('🚪 خروج', logout, view, 'red');
