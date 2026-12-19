@@ -484,11 +484,15 @@ function adminPage() {
         if (ask && !confirm(ask)) return;
         if (await act(() => run(sb.rpc('admin_set_shop', { p_id: r.id, ...args })))) render();
       };
-      const yearFrom = base => { const d = new Date(Math.max(Date.now(), base)); d.setFullYear(d.getFullYear() + 1); return d.toISOString(); };
+      const addFrom = (base, months) => { const d = new Date(Math.max(Date.now(), base)); d.setMonth(d.getMonth() + months); return d.toISOString(); };
       const row = el('div', null, { className: 'row' }, k);
-      if (!r.approved) btn('✅ موافقة (عام كامل)', set({ p_approved: true, p_expires: yearFrom(Date.now()) }), row);
+      if (!r.approved) {
+        btn('✅ موافقة (شهر)', set({ p_approved: true, p_expires: addFrom(Date.now(), 1) }), row, 'gray');
+        btn('✅ موافقة (عام كامل)', set({ p_approved: true, p_expires: addFrom(Date.now(), 12) }), row);
+      }
       else {
-        btn('📅 زيد عام', set({ p_expires: yearFrom(Date.parse(r.expires_at)) }), row);
+        btn('📅 زيد شهر', set({ p_expires: addFrom(Date.parse(r.expires_at), 1) }), row, 'gray');
+        btn('📅 زيد عام', set({ p_expires: addFrom(Date.parse(r.expires_at), 12) }), row);
         btn(r.suspended ? '▶️ تشغيل' : '⏸️ إيقاف', set({ p_suspended: !r.suspended }, r.suspended ? '' : 'توقف ' + r.name + '؟'), row, r.suspended ? '' : 'gray');
         btn('🚫 سحب الموافقة', set({ p_approved: false }, 'تسحب الموافقة من ' + r.name + '؟'), k, 'red');
       }
