@@ -81,7 +81,7 @@ async function loadData() {
     run(sb.from('members').select('*')),
     run(sb.from('shops').select('*').limit(1)),
   ]);
-  if (S.me && !members.some(m => m.user_id === S.me.user_id)) {
+  if (S.me && !S.isAdmin && !members.some(m => m.user_id === S.me.user_id)) {
     const err = new Error('تم إيقاف حسابك من طرف المالك'); err.kicked = true;
     await logout(); alert(err.message); throw err;
   }
@@ -155,10 +155,10 @@ async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return authScreen();
   try {
-    const me = await run(sb.from('members').select('*').eq('user_id', session.user.id).maybeSingle());
-    if (!me) return authScreen('new', 'حسابك مازال ما عندوش حانوت. دير حانوت جديد، ولا اكتب كود الدعوة (تبويب "عندي كود").');
-    S.me = me;
     try { S.isAdmin = (await run(sb.rpc('is_admin'))) === true; } catch (e) { S.isAdmin = false; }
+    const me = await run(sb.from('members').select('*').eq('user_id', session.user.id).maybeSingle());
+    if (!me && !S.isAdmin) return authScreen('new', 'حسابك مازال ما عندوش حانوت. دير حانوت جديد، ولا اكتب كود الدعوة (تبويب "عندي كود").');
+    S.me = me || { role: 'admin', shop_id: null, user_id: session.user.id };
     await loadData();
     subscribe();
     cart = []; page = 'sell';
@@ -494,6 +494,7 @@ function adminPage() {
       }
     });
     btn('🔄 حدّث', () => render(), view, 'gray');
+    btn('🚪 خروج', logout, view, 'red');
   }).catch(e => { box.textContent = msg(e); });
 }
 const pages = { sell: ['🛒 بيع', sellPage], products: ['📦 سلعة', productsPage], customers: ['👥 كريدي', customersPage], reports: ['📊 تقارير', reportsPage], settings: ['⚙️ إعدادات', settingsPage], admin: ['🛡️ إدارة', adminPage] };
@@ -503,6 +504,11 @@ function render() {
   view.replaceChildren();
   const nav = document.getElementById('nav');
   nav.replaceChildren();
+  if (S.isAdmin) { // المسؤول يشوف لوحة التحكم برك
+    page = 'admin';
+    btn(pages.admin[0], () => render(), nav, 'on');
+    return adminPage();
+  }
   const sh0 = S.shop;
   if (sh0 && (!sh0.approved || sh0.suspended)) { // محظور: ينتظر موافقتك ولا موقوف
     el('div', sh0.suspended ? '⛔ حسابك موقوف. اتصل بمقدم التطبيق.' : '⏳ حسابك ينتظر موافقة مقدم التطبيق. لما يوافق، اضغط تحقق.', { className: 'card' });
